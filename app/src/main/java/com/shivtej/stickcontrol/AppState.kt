@@ -23,10 +23,14 @@ private val KEY_URL = stringPreferencesKey("base_url")
 private val KEY_USER = stringPreferencesKey("user")
 private val KEY_PASS = stringPreferencesKey("pass")
 
+enum class ConnMode { WIFI, USB }
+
 /** Simple shared state for the whole app. */
 class AppState {
     val client = BruceClient()
+    private var usb: UsbLink? = null
 
+    var mode by mutableStateOf(ConnMode.WIFI)
     var connected by mutableStateOf(false)
     var connecting by mutableStateOf(false)
     var status by mutableStateOf("Not connected")
@@ -35,6 +39,24 @@ class AppState {
     var baseUrl by mutableStateOf("http://172.0.0.1")
     var user by mutableStateOf("admin")
     var pass by mutableStateOf("bruce")
+
+    private fun usbLink(): UsbLink? {
+        val c = appCtx ?: return null
+        if (usb == null) usb = UsbLink(c)
+        return usb
+    }
+
+    /** Route a device command through the active transport (call on IO thread). */
+    fun deviceCommand(c: String): BruceClient.Result {
+        return if (mode == ConnMode.USB) {
+            val r = usbLink()?.command(c)
+            BruceClient.Result(r != null, r ?: "")
+        } else client.command(c)
+    }
+
+    /** Route a screen fetch through the active transport (call on IO thread). */
+    fun deviceScreen(): ByteArray? =
+        if (mode == ConnMode.USB) usbLink()?.getScreen() else client.getScreen()
 
     private var appCtx: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -95,6 +117,18 @@ class AppState {
     suspend fun connect() {
         connecting = true
         status = "Connecting..."
+        if (mode == ConnMode.USB) {
+            val res = withContext(Dispatchers.IO) { usbLink()?.open() ?: "no_device" }
+            connected = res == "ok"
+            status = when (res) {
+                "ok" -> "Connected (USB)"
+                "no_device" -> "No USB device. Connect the cable with an OTG adapter"
+                "no_permission" -> "Allow USB access, then press Connect again"
+                else -> "USB error: $res"
+            }
+            connecting = false
+            return
+        }
         applyToClient()
         bindToWifi()
         val ok = withContext(Dispatchers.IO) { client.ping() }
@@ -105,6 +139,11 @@ class AppState {
 
     /** Re-bind to Wi-Fi and log in again (used to auto-recover a dropped link). */
     suspend fun reconnect(): Boolean {
+        if (mode == ConnMode.USB) {
+            val ok = withContext(Dispatchers.IO) { (usbLink()?.isOpen() == true) || usbLink()?.open() == "ok" }
+            connected = ok
+            return ok
+        }
         applyToClient()
         bindToWifi()
         val ok = withContext(Dispatchers.IO) { client.login() }
@@ -174,15 +213,15 @@ class AppState {
     fun sendIr(path: String) {
         if (!need()) return
         scope.launch {
-            val r = withContext(Dispatchers.IO) { client.irSendFromFile(path) }
-            toast(if (r.ok) "Signal sent" else "Could not send: ${r.body}")
+            val r = withContext(Dispatchers.IO) { deviceCommand("ir tx_from_file $path") }
+            toast(if (r.ok) "Signal sent" else "Could not send")
         }
     }
 
     fun navKey(dir: String) {
         if (!need()) return
         scope.launch {
-            withContext(Dispatchers.IO) { client.nav(dir) }
+            withContext(Dispatchers.IO) { deviceCommand("nav $dir") }
         }
     }
 
@@ -200,7 +239,7 @@ class AppState {
             else -> label
         }
         scope.launch {
-            withContext(Dispatchers.IO) { client.command("loader open $app") }
+            withContext(Dispatchers.IO) { deviceCommand("loader open $app") }
             toast("Opened $label — turn on Device screen to see it")
         }
     }
@@ -209,7 +248,7 @@ class AppState {
     fun dimDevice(on: Boolean) {
         if (!connected) return
         scope.launch {
-            withContext(Dispatchers.IO) { client.command("screen brightness " + if (on) "1" else "180") }
+            withContext(Dispatchers.IO) { deviceCommand("screen brightness " + if (on) "1" else "180") }
         }
     }
 }

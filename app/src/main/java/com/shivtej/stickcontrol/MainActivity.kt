@@ -71,9 +71,26 @@ private fun ConnectDialog(app: AppState, onDismiss: () -> Unit) {
         title = { Text("Device connection") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(app.baseUrl, { app.baseUrl = it }, label = { Text("Device address") }, singleLine = true)
-                OutlinedTextField(app.user, { app.user = it }, label = { Text("WebUI user") }, singleLine = true)
-                OutlinedTextField(app.pass, { app.pass = it }, label = { Text("WebUI password") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val wifi = app.mode == ConnMode.WIFI
+                    Button(
+                        onClick = { app.mode = ConnMode.WIFI },
+                        colors = if (wifi) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("WiFi") }
+                    Button(
+                        onClick = { app.mode = ConnMode.USB },
+                        colors = if (!wifi) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("USB Cable") }
+                }
+                if (app.mode == ConnMode.WIFI) {
+                    OutlinedTextField(app.baseUrl, { app.baseUrl = it }, label = { Text("Device address") }, singleLine = true)
+                    OutlinedTextField(app.user, { app.user = it }, label = { Text("WebUI user") }, singleLine = true)
+                    OutlinedTextField(app.pass, { app.pass = it }, label = { Text("WebUI password") }, singleLine = true)
+                } else {
+                    Text("Connect the device with a USB-C OTG cable, then press Connect. Allow the USB permission popup. WiFi testing works safely in this mode.", style = MaterialTheme.typography.bodySmall)
+                }
                 Text(app.status, style = MaterialTheme.typography.bodySmall)
             }
         },

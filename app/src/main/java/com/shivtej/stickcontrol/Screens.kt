@@ -220,7 +220,7 @@ private fun LiveScreenCard(app: AppState) {
         var fails = 0
         while (live && app.connected) {
             val b = withContext(Dispatchers.IO) {
-                val data = app.client.getScreen()
+                val data = app.deviceScreen()
                 if (data != null) ScreenRender.render(data) else null
             }
             if (b != null) { bmp = b; note = ""; fails = 0 }
@@ -424,7 +424,7 @@ fun IrRemoteScreen(app: AppState) {
             ListRow(Icons.Default.SettingsRemote, "Capture again", "Point the remote, press a button") {
                 scope.launch {
                     app.toast("Capturing... press the remote button now")
-                    val r = withContext(Dispatchers.IO) { app.client.irReceive(10) }
+                    val r = withContext(Dispatchers.IO) { app.deviceCommand("ir rx 10") }
                     app.toast(if (r.ok && r.body.isNotBlank()) "Got a signal" else "No signal. Hold remote close and straight")
                 }
             }
@@ -502,7 +502,7 @@ fun ConsoleScreen(app: AppState) {
         if (c.isBlank()) return
         busy = true
         scope.launch {
-            val r = withContext(Dispatchers.IO) { app.client.command(c) }
+            val r = withContext(Dispatchers.IO) { app.deviceCommand(c) }
             out = "> $c\n" + (if (r.body.isBlank()) (if (r.ok) "(ok)" else "(failed)") else r.body.trim()) + "\n\n" + out
             busy = false
         }
