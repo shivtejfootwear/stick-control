@@ -58,18 +58,45 @@ class AppState {
     }
 
     private fun applyToClient() {
-        client.baseUrl = baseUrl
+        var url = baseUrl.trim()
+        if (url.isNotEmpty() && !url.startsWith("http://") && !url.startsWith("https://")) {
+            url = "http://$url"
+        }
+        baseUrl = url
+        client.baseUrl = url
         client.user = user
         client.pass = pass
+    }
+
+    /** Find the Wi-Fi network (even one without internet) and bind the client to it. */
+    private fun bindToWifi() {
+        val ctx = appCtx ?: return
+        try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            var wifi: android.net.Network? = null
+            for (n in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(n) ?: continue
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) { wifi = n; break }
+            }
+            if (wifi != null) {
+                val net = wifi
+                client.useNetwork(net.socketFactory) { host -> net.getAllByName(host).toList() }
+            } else {
+                client.useNetwork(null, null)
+            }
+        } catch (e: Exception) {
+            client.useNetwork(null, null)
+        }
     }
 
     suspend fun connect() {
         connecting = true
         status = "Connecting..."
         applyToClient()
+        bindToWifi()
         val ok = withContext(Dispatchers.IO) { client.ping() }
         connected = ok
-        status = if (ok) "Connected" else "Device not found"
+        status = if (ok) "Connected" else "Device not found. Wi-Fi = BruceNet, mobile data off?"
         connecting = false
     }
 

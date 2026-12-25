@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, SEARCH, FILES, IR, FIRMWARE }
+enum class Screen { HOME, SEARCH, FILES, IR, FIRMWARE, CONSOLE }
 
 private val Blue = Color(0xFF1F5FD0)
 private val BgLight = Color(0xFFF6F8FA)
@@ -47,6 +47,7 @@ fun AppRoot(app: AppState) {
                     Screen.FILES -> FilesScreen(app)
                     Screen.IR -> IrRemoteScreen(app)
                     Screen.FIRMWARE -> FirmwareScreen(app)
+                    Screen.CONSOLE -> ConsoleScreen(app)
                 }
             }
         }

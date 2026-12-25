@@ -2,6 +2,7 @@ package com.shivtej.stickcontrol
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,7 @@ private fun title(s: Screen) = when (s) {
     Screen.FILES -> "Files"
     Screen.IR -> "IR Remote"
     Screen.FIRMWARE -> "Firmware"
+    Screen.CONSOLE -> "Console"
 }
 
 @Composable
@@ -156,13 +158,14 @@ fun HomeScreen(app: AppState, go: (Screen) -> Unit) {
             Icons.Default.Schedule to "Clock",
             Icons.Default.Code to "Scripts",
             Icons.Default.SystemUpdate to "Firmware",
-            Icons.Default.MoreHoriz to "Others"
+            Icons.Default.Terminal to "Console"
         )
         Grid(ready) { label ->
             when (label) {
                 "IR Remote" -> go(Screen.IR)
                 "Files" -> go(Screen.FILES)
                 "Firmware" -> go(Screen.FIRMWARE)
+                "Console" -> go(Screen.CONSOLE)
                 else -> app.quickCommand(label)
             }
         }
@@ -458,5 +461,56 @@ fun FirmwareScreen(app: AppState) {
         Spacer(Modifier.height(10.dp))
         Text("Flashing over cable needs USB-OTG. Do not remove the cable midway or the device can stop working.",
             color = Grey, fontSize = 12.sp)
+    }
+}
+
+// ---------- CONSOLE (send any Bruce command) ----------
+
+@Composable
+fun ConsoleScreen(app: AppState) {
+    val scope = rememberCoroutineScope()
+    var cmd by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun run(c: String) {
+        if (c.isBlank()) return
+        busy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { app.client.command(c) }
+            out = "> $c\n" + (if (r.body.isBlank()) (if (r.ok) "(ok)" else "(failed)") else r.body.trim()) + "\n\n" + out
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        OutlinedTextField(
+            cmd, { cmd = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Type a command, e.g. say hello") },
+            leadingIcon = { Icon(Icons.Default.Terminal, null) }
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { run(cmd); cmd = "" }, enabled = app.connected && !busy, modifier = Modifier.weight(1f)) {
+                Text(if (busy) "Running..." else "Send")
+            }
+            OutlinedButton(onClick = { out = "" }, modifier = Modifier.weight(1f)) { Text("Clear") }
+        }
+        SectionLabel("Quick commands")
+        val quick = listOf("systeminfo", "ir rx 10", "led 255 0 0", "led 0 0 0", "reboot")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            quick.forEach { q ->
+                AssistChip(onClick = { run(q) }, label = { Text(q, fontSize = 12.sp) }, enabled = app.connected)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("Output")
+        Surface(color = Color(0xFF05080C), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize()) {
+            Text(
+                if (out.isBlank()) "Output will show here" else out,
+                color = Color(0xFF9FE6C0), fontSize = 12.sp,
+                modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState())
+            )
+        }
     }
 }

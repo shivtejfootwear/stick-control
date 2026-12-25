@@ -3,9 +3,12 @@ package com.shivtej.stickcontrol
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import okhttp3.Credentials
+import okhttp3.Dns
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
+import javax.net.SocketFactory
 import java.util.concurrent.TimeUnit
 
 /**
@@ -20,10 +23,28 @@ class BruceClient(
     var user: String = "admin",
     var pass: String = "bruce"
 ) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private var http = buildClient(null, null)
+
+    private fun buildClient(sf: SocketFactory?, dns: Dns?): OkHttpClient {
+        val b = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+        if (sf != null) b.socketFactory(sf)
+        if (dns != null) b.dns(dns)
+        return b.build()
+    }
+
+    /**
+     * Bind all requests to a specific network (the device's Wi-Fi AP), so they
+     * work even when that Wi-Fi has no internet and Android keeps mobile data as default.
+     */
+    fun useNetwork(sf: SocketFactory?, resolver: ((String) -> List<InetAddress>)?) {
+        val dns = if (resolver != null) object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                try { resolver(hostname) } catch (e: Exception) { Dns.SYSTEM.lookup(hostname) }
+        } else null
+        http = buildClient(sf, dns)
+    }
 
     private fun auth() = Credentials.basic(user, pass)
 
@@ -63,8 +84,26 @@ class BruceClient(
         }
     }
 
-    /** True when the device WebUI answers. */
-    fun ping(): Boolean = systemInfo().ok
+    /** True when the device WebUI answers at all (any HTTP status = reachable). */
+    fun ping(): Boolean {
+        return try {
+            val req = Request.Builder()
+                .url("${root()}/")
+                .header("Authorization", auth())
+                .get()
+                .build()
+            http.newCall(req).execute().use { true }
+        } catch (e: Exception) {
+            // fall back to the command endpoint before giving up
+            try {
+                val form = FormBody.Builder().add("cmnd", "echo ping").build()
+                val req = Request.Builder().url("${root()}/cm").header("Authorization", auth()).post(form).build()
+                http.newCall(req).execute().use { true }
+            } catch (e2: Exception) {
+                false
+            }
+        }
+    }
 
     fun systemInfo(): Result = get("/systeminfo")
 
