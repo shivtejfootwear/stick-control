@@ -103,6 +103,16 @@ class AppState {
         connecting = false
     }
 
+    /** Re-bind to Wi-Fi and log in again (used to auto-recover a dropped link). */
+    suspend fun reconnect(): Boolean {
+        applyToClient()
+        bindToWifi()
+        val ok = withContext(Dispatchers.IO) { client.login() }
+        connected = ok
+        if (!ok) status = "Reconnecting..."
+        return ok
+    }
+
     // ---- helpers used by the UI ----
 
     fun toast(msg: String) {

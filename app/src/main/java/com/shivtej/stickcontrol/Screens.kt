@@ -208,24 +208,50 @@ private fun GridDisabled(items: List<Pair<ImageVector, String>>) {
 @Composable
 private fun LiveScreenCard(app: AppState) {
     var live by remember { mutableStateOf(false) }
+    var bmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var note by remember { mutableStateOf("") }
+
+    LaunchedEffect(live, app.connected) {
+        var fails = 0
+        while (live && app.connected) {
+            val b = withContext(Dispatchers.IO) {
+                val data = app.client.getScreen()
+                if (data != null) ScreenRender.render(data) else null
+            }
+            if (b != null) { bmp = b; note = ""; fails = 0 }
+            else {
+                fails++
+                if (bmp == null) note = "Reading device screen..."
+                if (fails >= 3) { app.reconnect(); fails = 0 }
+            }
+            delay(600)
+        }
+    }
 
     CardBox {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Smartphone, null, tint = Blue, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Live screen", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("Device screen", fontSize = 13.sp, modifier = Modifier.weight(1f))
             Switch(checked = live, onCheckedChange = { live = it }, enabled = app.connected)
         }
-        if (live && app.connected) {
-            BruceWebView(app, Modifier.fillMaxWidth().height(430.dp).padding(horizontal = 8.dp, vertical = 2.dp))
-        } else {
-            Box(
-                Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 10.dp, vertical = 2.dp)
-                    .background(Color(0xFF05080C), RoundedCornerShape(6.dp)),
-                contentAlignment = Alignment.Center
-            ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(240f / 135f).padding(horizontal = 10.dp, vertical = 2.dp)
+                .background(Color(0xFF05080C), RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            val b = bmp
+            if (b != null && live) {
+                androidx.compose.foundation.Image(
+                    b.asImageBitmap(), "device screen",
+                    modifier = Modifier.fillMaxSize().padding(2.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                )
+            } else {
                 Text(
-                    if (!app.connected) "Connect the device first" else "Turn on to mirror the screen",
+                    if (!app.connected) "Connect the device first"
+                    else if (live) note.ifBlank { "Reading..." } else "Turn on to see the device screen",
                     color = Grey, fontSize = 12.sp
                 )
             }
@@ -241,30 +267,6 @@ private fun LiveScreenCard(app: AppState) {
             Box(Modifier.weight(1f)) { Tile(Icons.Default.ChevronRight, "Next") { app.navKey("next") } }
         }
     }
-}
-
-@Composable
-private fun BruceWebView(app: AppState, modifier: Modifier) {
-    androidx.compose.ui.viewinterop.AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            android.webkit.WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = true
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-                webViewClient = android.webkit.WebViewClient()
-                val cm = android.webkit.CookieManager.getInstance()
-                cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(this, true)
-                app.sessionCookie()?.let { cm.setCookie(app.webUrl(), "$it; Path=/") }
-                cm.flush()
-                loadUrl(app.webUrl())
-            }
-        }
-    )
 }
 
 // ---------- SEARCH ----------

@@ -89,6 +89,12 @@ class BruceClient(
         http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
     } catch (e: Exception) { null }
 
+    /** Raw screen draw-log from /getscreen (binary), for native rendering. */
+    fun getScreen(): ByteArray? = try {
+        val req = Request.Builder().url("${root()}/getscreen").get().build()
+        http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
+    } catch (e: Exception) { null }
+
     // --- IR helpers (all via /cm) ---
     fun irSendFromFile(path: String): Result = command("ir tx_from_file $path")
     fun irReceive(timeoutSec: Int = 10): Result = command("ir rx $timeoutSec")
