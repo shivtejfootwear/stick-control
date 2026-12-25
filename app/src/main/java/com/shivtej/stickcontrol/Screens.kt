@@ -245,8 +245,7 @@ private fun LiveScreenCard(app: AppState) {
                 androidx.compose.foundation.Image(
                     b.asImageBitmap(), "device screen",
                     modifier = Modifier.fillMaxSize().padding(2.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
                 )
             } else {
                 Text(

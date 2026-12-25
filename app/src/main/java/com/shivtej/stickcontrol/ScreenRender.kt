@@ -37,6 +37,7 @@ object ScreenRender {
 
     private const val CW = 6  // base char cell width at textsize 1
     private const val CH = 8  // base char cell height at textsize 1
+    private const val S = 5   // render scale: draw the device screen big & crisp (240x135 -> 1200x675)
 
     private fun u16(b: ByteArray, i: Int): Int {
         val v = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
@@ -63,8 +64,9 @@ object ScreenRender {
         }
         if (w <= 0 || h <= 0 || w > 2000 || h > 2000) { w = 240; h = 135 }
 
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(w * S, h * S, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        c.scale(S.toFloat(), S.toFloat()) // draw in device coordinates, output is S x bigger and crisp
         c.drawColor(rgb(0)) // black default
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
