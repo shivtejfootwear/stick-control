@@ -148,8 +148,27 @@ class AppState {
     fun webUrl(): String = baseUrl
     fun sessionCookie(): String? = client.sessionCookie()
 
+    /** Open a device function by name using Bruce's loader. */
     fun quickCommand(label: String) {
         if (!need()) return
-        toast("$label opens on the device screen")
+        val app = when (label) {
+            "WiFi" -> "WiFi"
+            "Bluetooth" -> "BLE"
+            "Clock" -> "Clock"
+            "Scripts" -> "Others"
+            else -> label
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) { client.command("loader open $app") }
+            toast("Opened $label — turn on Device screen to see it")
+        }
+    }
+
+    /** Dim the device backlight to near-off while mirroring (firmware min is 1%), restore after. */
+    fun dimDevice(on: Boolean) {
+        if (!connected) return
+        scope.launch {
+            withContext(Dispatchers.IO) { client.command("screen brightness " + if (on) "1" else "180") }
+        }
     }
 }

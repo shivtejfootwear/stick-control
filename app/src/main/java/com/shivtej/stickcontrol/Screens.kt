@@ -211,6 +211,11 @@ private fun LiveScreenCard(app: AppState) {
     var bmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var note by remember { mutableStateOf("") }
 
+    // Dim the device backlight while mirroring; restore when off.
+    LaunchedEffect(live, app.connected) {
+        if (app.connected) app.dimDevice(live)
+    }
+
     LaunchedEffect(live, app.connected) {
         var fails = 0
         while (live && app.connected) {
