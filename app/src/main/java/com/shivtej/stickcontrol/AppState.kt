@@ -80,6 +80,9 @@ class AppState {
             }
             if (wifi != null) {
                 val net = wifi
+                // Bind the whole process to the device Wi-Fi so OkHttp AND the WebView use it,
+                // even when that Wi-Fi has no internet.
+                try { cm.bindProcessToNetwork(net) } catch (e: Exception) {}
                 client.useNetwork(net.socketFactory) { host -> net.getAllByName(host).toList() }
             } else {
                 client.useNetwork(null, null)
@@ -128,9 +131,12 @@ class AppState {
     fun navKey(dir: String) {
         if (!need()) return
         scope.launch {
-            withContext(Dispatchers.IO) { client.command("say nav $dir") }
+            withContext(Dispatchers.IO) { client.nav(dir) }
         }
     }
+
+    fun webUrl(): String = baseUrl
+    fun sessionCookie(): String? = client.sessionCookie()
 
     fun quickCommand(label: String) {
         if (!need()) return
