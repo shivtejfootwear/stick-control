@@ -119,6 +119,47 @@ class AppState {
         appCtx?.let { Toast.makeText(it, msg, Toast.LENGTH_SHORT).show() }
     }
 
+    /** Download a device file and save it into the phone's Downloads folder. */
+    fun downloadToPhone(devicePath: String, name: String) {
+        if (!need()) return
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val data = client.downloadFile(devicePath) ?: return@withContext false
+                saveToDownloads(name, data)
+            }
+            toast(if (ok) "Saved $name to Downloads" else "Download failed")
+        }
+    }
+
+    private fun saveToDownloads(name: String, bytes: ByteArray): Boolean {
+        val ctx = appCtx ?: return false
+        return try {
+            val safe = name.substringAfterLast('/').ifBlank { "stick_file" }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = ctx.contentResolver
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return false
+                resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+                values.clear()
+                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                java.io.File(dir, safe).writeBytes(bytes)
+                true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun openUrl(url: String) {
         val ctx = appCtx ?: return
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -23,7 +23,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = AppState()
-        lifecycleScope.launch { app.load(this@MainActivity) }
+        lifecycleScope.launch {
+            app.load(this@MainActivity)
+            if (app.baseUrl.isNotBlank()) app.connect()  // auto-connect on open
+        }
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = BgLight)) {
                 AppRoot(app)

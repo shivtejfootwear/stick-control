@@ -265,11 +265,16 @@ private fun LiveScreenCard(app: AppState) {
             Box(Modifier.weight(1f)) { Tile(Icons.Default.Done, "OK", selected = true) { app.navKey("sel") } }
             Box(Modifier.weight(1f)) { Tile(Icons.Default.KeyboardArrowDown, "Down") { app.navKey("down") } }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.weight(1f)) { Tile(Icons.Default.ChevronLeft, "Prev") { app.navKey("prev") } }
             Box(Modifier.weight(1f)) { Tile(Icons.Default.Undo, "Back") { app.navKey("esc") } }
             Box(Modifier.weight(1f)) { Tile(Icons.Default.ChevronRight, "Next") { app.navKey("next") } }
         }
+        Text(
+            "Up/Down: move  ·  OK: open  ·  Back: exit  ·  Prev/Next: switch menu",
+            color = Grey, fontSize = 10.5.sp,
+            modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+        )
     }
 }
 
@@ -343,10 +348,7 @@ fun FilesScreen(app: AppState) {
                 names.forEachIndexed { i, n ->
                     if (i > 0) HorizontalDivider(color = Color(0xFFEDF0F3))
                     ListRow(if (n.endsWith("/")) Icons.Default.Folder else Icons.Default.InsertDriveFile, n, trailing = Icons.Default.Download) {
-                        scope.launch {
-                            val data = withContext(Dispatchers.IO) { app.client.downloadFile("/$n") }
-                            app.toast(if (data != null) "Downloaded $n (${data.size} bytes)" else "Download failed")
-                        }
+                        app.downloadToPhone("/$n", n)
                     }
                 }
             }
