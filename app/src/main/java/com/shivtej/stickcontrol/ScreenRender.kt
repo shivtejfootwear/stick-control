@@ -85,6 +85,11 @@ object ScreenRender {
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
 
+        // for drawing our own icon where the device shows a function logo
+        var labelText: String? = null
+        var labelTs = 0
+        var logoX = -1f; var logoY = -1f; var bestD = 1e9f
+
         var p = 0
         while (p + 2 < data.size) {
             if ((data[p].toInt() and 0xFF) != HEADER) break
@@ -132,14 +137,145 @@ object ScreenRender {
                             else -> Paint.Align.LEFT
                         }
                         c.drawText(s, x.toFloat(), (y + CH * ts * 0.82f), text)
+                        if (fn == DRAWCENTRESTRING && ts >= labelTs) {
+                            val t = s.trim()
+                            if (t.length in 1..16) { labelTs = ts; labelText = t }
+                        }
                     }
-                    // DRAWIMAGE: device icons/logos are image files; skipped for now
+                    DRAWIMAGE -> {
+                        // device draws a logo image here; remember the central one so we can draw our own icon
+                        val x = u16(data, a); val y = u16(data, a + 2)
+                        if (y > h * 0.12 && y < h * 0.9 && x > w * 0.15 && x < w * 0.85) {
+                            val d = Math.abs(x - w / 2f)
+                            if (d < bestD) { bestD = d; logoX = x.toFloat(); logoY = y.toFloat() }
+                        }
+                    }
                 }
             } catch (e: Exception) {}
             p += size
         }
+        // draw our own clear icon where the device showed a function logo
+        if (logoX >= 0) {
+            try { drawGlyph(c, iconFor(labelText), logoX, logoY, h * 0.15f) } catch (e: Exception) {}
+        }
         c.restore()
         return safeCopy(bmp)
+    }
+
+    private fun iconFor(label: String?): String {
+        val s = (label ?: "").lowercase()
+        return when {
+            s.contains("wifi") -> "wifi"
+            s == "ir" || s.contains("infra") -> "ir"
+            s.contains("blue") || s == "ble" -> "ble"
+            s.contains("rfid") -> "card"
+            s.contains("rf") -> "ant"
+            s.contains("nrf") || s.contains("lora") -> "ant"
+            s.contains("fm") -> "radio"
+            s.contains("gps") -> "pin"
+            s.contains("clock") -> "clock"
+            s.contains("file") -> "folder"
+            s.contains("script") -> "code"
+            s.contains("config") || s.contains("setting") -> "gear"
+            s.contains("other") -> "target"
+            else -> "generic"
+        }
+    }
+
+    private fun drawGlyph(c: Canvas, name: String, cx: Float, cy: Float, r: Float) {
+        val col = 0xFF36E0FF.toInt()
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; color = col; strokeWidth = r * 0.16f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = col }
+        when (name) {
+            "wifi" -> {
+                for (k in 1..3) {
+                    val rr = r * (0.35f + 0.25f * k)
+                    c.drawArc(cx - rr, cy - rr + r * 0.3f, cx + rr, cy + rr + r * 0.3f, 215f, 110f, false, pen)
+                }
+                c.drawCircle(cx, cy + r * 0.55f, r * 0.1f, dot)
+            }
+            "ble" -> {
+                val path = android.graphics.Path()
+                path.moveTo(cx - r * 0.4f, cy - r * 0.5f)
+                path.lineTo(cx + r * 0.4f, cy + r * 0.5f)
+                path.lineTo(cx, cy + r * 0.85f); path.lineTo(cx, cy - r * 0.85f)
+                path.lineTo(cx + r * 0.4f, cy - r * 0.5f); path.lineTo(cx - r * 0.4f, cy + r * 0.5f)
+                c.drawPath(path, pen)
+            }
+            "card" -> {
+                c.drawRoundRect(cx - r * 0.8f, cy - r * 0.55f, cx + r * 0.8f, cy + r * 0.55f, r * 0.15f, r * 0.15f, pen)
+                c.drawLine(cx - r * 0.8f, cy - r * 0.15f, cx + r * 0.8f, cy - r * 0.15f, pen)
+            }
+            "ant" -> {
+                c.drawLine(cx, cy + r * 0.8f, cx, cy - r * 0.2f, pen)
+                c.drawArc(cx - r * 0.5f, cy - r * 0.9f, cx + r * 0.5f, cy + r * 0.1f, 300f, 60f, false, pen)
+                c.drawArc(cx - r * 0.8f, cy - r * 1.1f, cx + r * 0.8f, cy + r * 0.3f, 300f, 60f, false, pen)
+                c.drawCircle(cx, cy - r * 0.2f, r * 0.12f, dot)
+            }
+            "radio" -> {
+                c.drawRoundRect(cx - r * 0.85f, cy - r * 0.3f, cx + r * 0.85f, cy + r * 0.6f, r * 0.12f, r * 0.12f, pen)
+                c.drawLine(cx - r * 0.5f, cy - r * 0.3f, cx + r * 0.3f, cy - r * 0.8f, pen)
+                c.drawCircle(cx + r * 0.4f, cy + r * 0.15f, r * 0.22f, pen)
+            }
+            "pin" -> {
+                c.drawArc(cx - r * 0.55f, cy - r * 0.7f, cx + r * 0.55f, cy + r * 0.4f, 0f, 360f, false, pen)
+                val path = android.graphics.Path()
+                path.moveTo(cx - r * 0.38f, cy + r * 0.05f); path.lineTo(cx, cy + r * 0.8f); path.lineTo(cx + r * 0.38f, cy + r * 0.05f)
+                c.drawPath(path, pen)
+                c.drawCircle(cx, cy - r * 0.15f, r * 0.15f, dot)
+            }
+            "clock" -> {
+                c.drawCircle(cx, cy, r * 0.8f, pen)
+                c.drawLine(cx, cy, cx, cy - r * 0.45f, pen)
+                c.drawLine(cx, cy, cx + r * 0.3f, cy, pen)
+            }
+            "folder" -> {
+                val path = android.graphics.Path()
+                path.moveTo(cx - r * 0.8f, cy - r * 0.45f); path.lineTo(cx - r * 0.2f, cy - r * 0.45f)
+                path.lineTo(cx, cy - r * 0.2f); path.lineTo(cx + r * 0.8f, cy - r * 0.2f)
+                path.lineTo(cx + r * 0.8f, cy + r * 0.55f); path.lineTo(cx - r * 0.8f, cy + r * 0.55f); path.close()
+                c.drawPath(path, pen)
+            }
+            "code" -> {
+                c.drawLine(cx - r * 0.3f, cy - r * 0.6f, cx - r * 0.7f, cy, pen)
+                c.drawLine(cx - r * 0.7f, cy, cx - r * 0.3f, cy + r * 0.6f, pen)
+                c.drawLine(cx + r * 0.3f, cy - r * 0.6f, cx + r * 0.7f, cy, pen)
+                c.drawLine(cx + r * 0.7f, cy, cx + r * 0.3f, cy + r * 0.6f, pen)
+            }
+            "gear" -> {
+                c.drawCircle(cx, cy, r * 0.35f, pen)
+                for (k in 0 until 8) {
+                    val ang = Math.toRadians((k * 45).toDouble())
+                    val sx = cx + (r * 0.55f * Math.cos(ang)).toFloat(); val sy = cy + (r * 0.55f * Math.sin(ang)).toFloat()
+                    val ex = cx + (r * 0.8f * Math.cos(ang)).toFloat(); val ey = cy + (r * 0.8f * Math.sin(ang)).toFloat()
+                    c.drawLine(sx, sy, ex, ey, pen)
+                }
+            }
+            "target" -> {
+                c.drawCircle(cx, cy, r * 0.75f, pen)
+                c.drawCircle(cx, cy, r * 0.4f, pen)
+                c.drawCircle(cx, cy, r * 0.1f, dot)
+                c.drawLine(cx, cy - r * 0.95f, cx, cy - r * 0.75f, pen)
+                c.drawLine(cx, cy + r * 0.75f, cx, cy + r * 0.95f, pen)
+                c.drawLine(cx - r * 0.95f, cy, cx - r * 0.75f, cy, pen)
+                c.drawLine(cx + r * 0.75f, cy, cx + r * 0.95f, cy, pen)
+            }
+            "ir" -> {
+                c.drawRoundRect(cx - r * 0.45f, cy - r * 0.85f, cx + r * 0.45f, cy + r * 0.85f, r * 0.2f, r * 0.2f, pen)
+                c.drawCircle(cx, cy - r * 0.5f, r * 0.08f, dot)
+                c.drawCircle(cx - r * 0.18f, cy, r * 0.07f, dot)
+                c.drawCircle(cx + r * 0.18f, cy, r * 0.07f, dot)
+                c.drawCircle(cx - r * 0.18f, cy + r * 0.35f, r * 0.07f, dot)
+                c.drawCircle(cx + r * 0.18f, cy + r * 0.35f, r * 0.07f, dot)
+            }
+            else -> { // generic
+                c.drawRoundRect(cx - r * 0.7f, cy - r * 0.7f, cx + r * 0.7f, cy + r * 0.7f, r * 0.18f, r * 0.18f, pen)
+                c.drawCircle(cx, cy, r * 0.18f, dot)
+            }
+        }
     }
 
     private fun safeCopy(b: Bitmap): Bitmap? = try { b.copy(Bitmap.Config.ARGB_8888, false) } catch (e: Exception) { null }
