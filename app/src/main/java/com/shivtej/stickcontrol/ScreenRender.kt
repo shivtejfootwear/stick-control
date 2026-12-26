@@ -44,9 +44,10 @@ object ScreenRender {
     private var persistent: Bitmap? = null
     private var pw = 0
     private var ph = 0
+    private var lastKey: String? = null
 
     /** Clear the kept canvas (e.g. on disconnect). */
-    fun reset() { persistent?.recycle(); persistent = null; pw = 0; ph = 0 }
+    fun reset() { persistent?.recycle(); persistent = null; pw = 0; ph = 0; lastKey = null }
 
     private fun u16(b: ByteArray, i: Int): Int {
         val v = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
@@ -81,14 +82,21 @@ object ScreenRender {
         c.save()
         c.scale(S.toFloat(), S.toFloat())
 
+        // Decide if the screen changed; if so clear the canvas (stops old text ghosting under new).
+        val (primaryKey, hasFill) = prescan(data)
+        if (hasFill || primaryKey != lastKey) {
+            c.drawColor(rgb(0))
+            lastKey = primaryKey
+        }
+
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
 
-        // for drawing our own icon where the device shows a function logo
+        // for drawing our own icon above the menu label
         var labelText: String? = null
         var labelTs = 0
-        var logoX = -1f; var logoY = -1f; var bestD = 1e9f
+        var labelCx = -1f; var labelTopY = -1f
 
         var p = 0
         while (p + 2 < data.size) {
@@ -139,27 +147,49 @@ object ScreenRender {
                         c.drawText(s, x.toFloat(), (y + CH * ts * 0.82f), text)
                         if (fn == DRAWCENTRESTRING && ts >= labelTs) {
                             val t = s.trim()
-                            if (t.length in 1..16) { labelTs = ts; labelText = t }
-                        }
-                    }
-                    DRAWIMAGE -> {
-                        // device draws a logo image here; remember the central one so we can draw our own icon
-                        val x = u16(data, a); val y = u16(data, a + 2)
-                        if (y > h * 0.12 && y < h * 0.9 && x > w * 0.15 && x < w * 0.85) {
-                            val d = Math.abs(x - w / 2f)
-                            if (d < bestD) { bestD = d; logoX = x.toFloat(); logoY = y.toFloat() }
+                            if (t.length in 1..16) { labelTs = ts; labelText = t; labelCx = x.toFloat(); labelTopY = y.toFloat() }
                         }
                     }
                 }
             } catch (e: Exception) {}
             p += size
         }
-        // draw our own clear icon where the device showed a function logo
-        if (logoX >= 0) {
-            try { drawGlyph(c, iconFor(labelText), logoX, logoY, h * 0.15f) } catch (e: Exception) {}
+        // draw our own clear icon above the menu label (only for known functions)
+        val icon = iconFor(labelText)
+        if (labelCx >= 0 && icon != "generic") {
+            val r = h * 0.14f
+            val iy = (labelTopY - CH * labelTs - r * 1.15f).coerceAtLeast(r + h * 0.08f)
+            try { drawGlyph(c, icon, labelCx, iy, r) } catch (e: Exception) {}
         }
         c.restore()
         return safeCopy(bmp)
+    }
+
+    /** Quick scan for the primary (largest centered) label + whether a full fillscreen occurred. */
+    private fun prescan(data: ByteArray): Pair<String?, Boolean> {
+        var key: String? = null
+        var keyTs = 0
+        var fill = false
+        var p = 0
+        while (p + 2 < data.size) {
+            if ((data[p].toInt() and 0xFF) != HEADER) break
+            val size = data[p + 1].toInt() and 0xFF
+            if (size < 3 || p + size > data.size) break
+            val fn = data[p + 2].toInt() and 0xFF
+            val a = p + 3
+            try {
+                if (fn == FILLSCREEN) fill = true
+                if (fn == DRAWCENTRESTRING) {
+                    val ts = u16(data, a + 4).coerceIn(1, 8)
+                    if (ts >= keyTs) {
+                        val s = String(data, a + 10, (p + size) - (a + 10), Charsets.ISO_8859_1).trim()
+                        if (s.isNotEmpty()) { keyTs = ts; key = s }
+                    }
+                }
+            } catch (e: Exception) {}
+            p += size
+        }
+        return Pair(key, fill)
     }
 
     private fun iconFor(label: String?): String {
