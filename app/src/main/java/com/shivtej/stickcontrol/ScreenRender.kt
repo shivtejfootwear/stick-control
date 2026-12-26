@@ -82,12 +82,8 @@ object ScreenRender {
         c.save()
         c.scale(S.toFloat(), S.toFloat())
 
-        // Decide if the screen changed; if so clear the canvas (stops old text ghosting under new).
-        val (primaryKey, hasFill) = prescan(data)
-        if (hasFill || primaryKey != lastKey) {
-            c.drawColor(rgb(0))
-            lastKey = primaryKey
-        }
+        // Fresh each frame from the device's current draw-log — no ghosting/overlap.
+        c.drawColor(rgb(0))
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
@@ -154,12 +150,18 @@ object ScreenRender {
             } catch (e: Exception) {}
             p += size
         }
-        // draw our own clear icon above the menu label (only for known functions)
+        // On a known function menu: erase the device's own logo area and draw only our clean icon.
         val icon = iconFor(labelText)
         if (labelCx >= 0 && icon != "generic") {
-            val r = h * 0.14f
-            val iy = (labelTopY - CH * labelTs - r * 1.15f).coerceAtLeast(r + h * 0.08f)
-            try { drawGlyph(c, icon, labelCx, iy, r) } catch (e: Exception) {}
+            val topBand = h * 0.15f                       // below the status bar
+            val botBand = labelTopY - CH * labelTs - h * 0.01f  // just above the label
+            if (botBand > topBand) {
+                val erase = Paint().apply { color = rgb(0); style = Paint.Style.FILL }
+                c.drawRect(labelCx - w * 0.3f, topBand, labelCx + w * 0.3f, botBand, erase)
+                val r = (botBand - topBand) * 0.42f
+                val iy = (topBand + botBand) / 2f
+                try { drawGlyph(c, icon, labelCx, iy, r.coerceIn(h * 0.08f, h * 0.2f)) } catch (e: Exception) {}
+            }
         }
         c.restore()
         return safeCopy(bmp)
