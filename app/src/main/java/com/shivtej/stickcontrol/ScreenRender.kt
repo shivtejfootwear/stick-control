@@ -28,6 +28,8 @@ object ScreenRender {
     private const val DRAWELIPSE = 9
     private const val FILLELIPSE = 10
     private const val DRAWLINE = 11
+    private const val DRAWARC = 12
+    private const val DRAWWIDELINE = 13
     private const val DRAWCENTRESTRING = 14
     private const val DRAWRIGHTSTRING = 15
     private const val DRAWSTRING = 16
@@ -112,6 +114,28 @@ object ScreenRender {
                     DRAWCIRCLE -> { stroke.color = rgb(u16(data, a + 6)); c.drawCircle(u16(data, a).toFloat(), u16(data, a + 2).toFloat(), u16(data, a + 4).toFloat(), stroke) }
                     DRAWPIXEL -> { fill.color = rgb(u16(data, a + 4)); c.drawPoint(u16(data, a).toFloat(), u16(data, a + 2).toFloat(), fill) }
                     DRAWLINE -> { stroke.color = rgb(u16(data, a + 8)); c.drawLine(u16(data, a).toFloat(), u16(data, a + 2).toFloat(), u16(data, a + 4).toFloat(), u16(data, a + 6).toFloat(), stroke) }
+                    DRAWARC -> {
+                        // x,y,r,ir,startAngle,endAngle,fg,bg  (TFT angle 0 = 6 o'clock, clockwise)
+                        val x = u16(data, a); val y = u16(data, a + 2); val rr = u16(data, a + 4); val ir = u16(data, a + 6)
+                        val sa = u16(data, a + 8); val ea = u16(data, a + 10)
+                        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE; color = rgb(u16(data, a + 12))
+                            strokeWidth = (rr - ir).coerceAtLeast(1).toFloat(); strokeCap = Paint.Cap.BUTT
+                        }
+                        val mid = ((rr + ir) / 2f)
+                        val startA = 90f + sa
+                        val sweep = (ea - sa).toFloat()
+                        c.drawArc(x - mid, y - mid, x + mid, y + mid, startA, sweep, false, arcPaint)
+                    }
+                    DRAWWIDELINE -> {
+                        // ax,ay,bx,by,wd,fg,bg
+                        val ax = u16(data, a); val ay = u16(data, a + 2); val bx = u16(data, a + 4); val by = u16(data, a + 6); val wd = u16(data, a + 8)
+                        val wl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE; color = rgb(u16(data, a + 10))
+                            strokeWidth = wd.coerceAtLeast(1).toFloat(); strokeCap = Paint.Cap.ROUND
+                        }
+                        c.drawLine(ax.toFloat(), ay.toFloat(), bx.toFloat(), by.toFloat(), wl)
+                    }
                     DRAWFASTVLINE -> { stroke.color = rgb(u16(data, a + 6)); val x = u16(data, a); val y = u16(data, a + 2); c.drawLine(x.toFloat(), y.toFloat(), x.toFloat(), (y + u16(data, a + 4)).toFloat(), stroke) }
                     DRAWFASTHLINE -> { stroke.color = rgb(u16(data, a + 6)); val x = u16(data, a); val y = u16(data, a + 2); c.drawLine(x.toFloat(), y.toFloat(), (x + u16(data, a + 4)).toFloat(), y.toFloat(), stroke) }
                     FILLTRIANGLE, DRAWTRIAGLE -> {
@@ -149,19 +173,6 @@ object ScreenRender {
                 }
             } catch (e: Exception) {}
             p += size
-        }
-        // On a known function menu: erase the device's own logo area and draw only our clean icon.
-        val icon = iconFor(labelText)
-        if (labelCx >= 0 && icon != "generic") {
-            val topBand = h * 0.15f                       // below the status bar
-            val botBand = labelTopY - CH * labelTs - h * 0.01f  // just above the label
-            if (botBand > topBand) {
-                val erase = Paint().apply { color = rgb(0); style = Paint.Style.FILL }
-                c.drawRect(labelCx - w * 0.3f, topBand, labelCx + w * 0.3f, botBand, erase)
-                val r = (botBand - topBand) * 0.42f
-                val iy = (topBand + botBand) / 2f
-                try { drawGlyph(c, icon, labelCx, iy, r.coerceIn(h * 0.08f, h * 0.2f)) } catch (e: Exception) {}
-            }
         }
         c.restore()
         return safeCopy(bmp)
